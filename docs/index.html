@@ -15,6 +15,7 @@ window.TDRAW_WEB = true;
 window.TDRAW_CFG = {
   supabaseUrl: 'https://nnuzrduwgthkgmevrxbv.supabase.co',
   supabaseAnon: 'sb_publishable_aYo2FYDwiFdaeSyMf_LJUQ_8uN1XAE3',
+  rcRestKey: 'goog_IPuMKzXpBrDpIgcjzBknUbznkXa',   /* RevenueCat Android genel anahtarı: telefon aboneliğini webde görmek için */
   rcWebKey: '',            /* RevenueCat "Web Billing" public API key (rcb_...) gelince buraya yazılır; boşsa web'de satın alma kapalı */
   entitlement: 't_draw_pro',
   premiumEposta: ['uzamisty@gmail.com']
@@ -8527,7 +8528,7 @@ function premiumCiz(ozellik){
     : '<button class="gb" data-p="giris"><svg width="18" height="18" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v8.5h12.7c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4.1 7.1-10.1 7.1-17z"/><path fill="#FBBC05" d="M10.5 28.7a14.5 14.5 0 0 1 0-9.4l-7.9-6.1a24 24 0 0 0 0 21.6z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.5-5.8c-2.1 1.4-4.9 2.3-8.4 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z"/></svg>Google ile giriş yap</button>';
   const urun = LIS.urunler.length
     ? LIS.urunler.map(u => '<button class="pb" data-p="al" data-id="' + u.id + '"' + (LIS.mesgul ? ' disabled' : '') + '><span>' + u.ad + (u.not ? '<br><small>' + u.not + '</small>' : '') + '</span><span>' + u.fiyat + '</span></button>').join('')
-    : '<p class="alt">' + (LIS.mesgul ? 'Fiyatlar yükleniyor…' : (LIS.webSatin === false ? 'Satın alma şimdilik uygulamadan yapılır. Uygulamada satın aldıysanız aynı Google hesabıyla giriş yapın.' : 'Fiyatlar şu an alınamadı.')) + '</p>';
+    : '<p class="alt">' + (LIS.mesgul ? 'Fiyatlar yükleniyor…' : (LIS.webSatin === false ? 'Satın alma şimdilik mobil uygulamadan yapılır. Mobil uygulamadan satın aldıysanız burada aynı Google hesabıyla giriş yapın; satın alımınız otomatik etkinleşir.' : 'Fiyatlar şu an alınamadı.')) + '</p>';
   kap.innerHTML = '<div class="pk" role="dialog" aria-label="T-Draw Premium"><button class="kapa" data-p="kapat" aria-label="Kapat">×</button>' +
     '<h2>T-Draw Premium</h2>' +
     '<p class="alt">' + (ozellik && KILIT_AD[ozellik] ? '<b>' + KILIT_AD[ozellik] + '</b> premium özelliğidir. ' : '') + 'Ücretsiz sürümde dosya açıp ölçü alabilirsiniz.</p>' +
@@ -8585,7 +8586,17 @@ window.WEBLIS = null;
       if (!u){ yay({email:'', premium:false}); return; }
       yay({email:u.email || ''});
       if ((C.premiumEposta || []).some(x => String(x).toLowerCase() === String(u.email || '').toLowerCase())){ yay({premium:true}); return; }
-      if (!C.rcWebKey) return;
+      if (!C.rcWebKey){
+        /* web ödeme sağlayıcısı yokken: telefondan alınan aboneliği RevenueCat'ten sorgula (aynı kullanıcı kimliği) */
+        if (C.rcRestKey){
+          try{
+            const r = await fetch('https://api.revenuecat.com/v1/subscribers/' + encodeURIComponent(u.id), {headers:{Authorization:'Bearer ' + C.rcRestKey, 'X-Platform':'android'}});
+            const j = await r.json(); const e = j && j.subscriber && j.subscriber.entitlements && j.subscriber.entitlements[C.entitlement || 'premium'];
+            yay({premium: !!e && (!e.expires_date || Date.parse(e.expires_date) > Date.now())});
+          }catch(_){}
+        }
+        return;
+      }
       const P = (await import('https://esm.sh/@revenuecat/purchases-js')).Purchases;
       rc = P.configure({apiKey:C.rcWebKey, appUserId:u.id});
       const ci = await rc.getCustomerInfo();
