@@ -22,13 +22,29 @@ window.TDRAW_CFG = {
 };
 
 window.TDRAW_OCCT_BASE = './occt/';
+window.TDRAW_SUPABASE = './lib/supabase.js';   /* giriş kütüphanesi sitenin içinde: dış servise bağlı değil */
 window.claude = { use: async name => name !== 'downloads' ? null : { save: async ({filename, data}) => {
   const ext = (filename.split('.').pop() || '').toLowerCase(), mime = {pdf:'application/pdf', stl:'model/stl', step:'application/step', igs:'application/iges', obj:'model/obj'}[ext] || 'application/octet-stream';
   const blob = new Blob([data], {type:mime}), a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = filename; document.body.appendChild(a); a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 5000);
 } } };
-if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) window.addEventListener('load', () => {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+  /* STEP okuyucuyu sayfa açıldıktan sonra arka planda indir: ilk dosya beklemeden açılsın */
+  if (!window.caches || (navigator.connection && navigator.connection.saveData)) return;
+  setTimeout(async () => {
+    try{
+      const c = await caches.open('tdraw-occt-1');
+      for (const f of ['occt-import-js.js', 'occt-import-js.wasm']){ const u = new URL('occt/' + f, location.href).href; if (!(await caches.match(u))) await c.add(u); }
+    }catch(_){}
+  }, 2500);
+});
+/* bilgisayarda "parmakla" yerine "fareyle" */
+document.addEventListener('DOMContentLoaded', () => {
+  if (!window.matchMedia || !matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+  document.querySelectorAll('p').forEach(p => { if (p.textContent.indexOf('parmakla serbestçe döndürün') >= 0) p.textContent = p.textContent.replace('parmakla', 'fareyle'); });
+});
 </script>
 <style>
 /* VOICE: sade, teknik, SolidWorks çizim ortamı gibi sakin
@@ -8506,6 +8522,8 @@ window.TDRAW.geri = () => {
 };
 
 /* ---------- Premium ekranı ve lisans köprüsü ---------- */
+const GIZLILIK_URL = 'https://uzamis.github.io/tdraw-gizlilik.html';
+let hesapSilOnay = false;   // Hesabımı sil: ikinci onay açık mı
 const lisansIste = (tur, veri) => {
   if (APPMODE) window.ReactNativeWebView.postMessage(JSON.stringify(Object.assign({type:'lisans', islem:tur}, veri || {})));
   else if (window.WEBLIS && WEBLIS[tur]) WEBLIS[tur](veri || {});
@@ -8524,9 +8542,10 @@ function premiumChip(){
 function premiumCiz(ozellik){
   const kap = $('premKap'); if (!kap) return;
   const hesap = LIS.email
-    ? '<p class="alt">Hesap: <b>' + LIS.email.replace(/[<>&]/g, '') + '</b> · <button class="lk" data-p="cikis">Çıkış yap</button></p>'
+    ? '<p class="alt">Hesap: <b>' + LIS.email.replace(/[<>&]/g, '') + '</b> · <button class="lk" data-p="cikis">Çıkış yap</button> · <button class="lk" data-p="silsor">Hesabımı sil</button></p>' +
+      (hesapSilOnay ? '<div class="hata" style="text-align:left"><b>Hesabınız kalıcı olarak silinsin mi?</b><br>Adınız, e-postanız ve hesap kaydınız sunucudan silinir, geri alınamaz. Cihazınızdaki çizim ve dosyalar kalır.<br><br><b>Aboneliğiniz kendiliğinden iptal olmaz:</b> Google Play → Ödemeler ve abonelikler bölümünden ayrıca iptal edin.<br><br><button class="lk" data-p="sil"' + (LIS.mesgul ? ' disabled' : '') + ' style="color:#B91C1C;font-weight:700">' + (LIS.mesgul ? 'Siliniyor…' : 'Evet, kalıcı olarak sil') + '</button> · <button class="lk" data-p="silvaz">Vazgeç</button></div>' : '')
     : '<button class="gb" data-p="giris"><svg width="18" height="18" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v8.5h12.7c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4.1 7.1-10.1 7.1-17z"/><path fill="#FBBC05" d="M10.5 28.7a14.5 14.5 0 0 1 0-9.4l-7.9-6.1a24 24 0 0 0 0 21.6z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.5-5.8c-2.1 1.4-4.9 2.3-8.4 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z"/></svg>Google ile giriş yap</button>';
-  const urun = LIS.urunler.length
+  const urun = LIS.premium ? '<p class="alt"><b>Premium etkin.</b> Bütün özellikler açık.</p>' : LIS.urunler.length
     ? LIS.urunler.map(u => '<button class="pb" data-p="al" data-id="' + u.id + '"' + (LIS.mesgul ? ' disabled' : '') + '><span>' + u.ad + (u.not ? '<br><small>' + u.not + '</small>' : '') + '</span><span>' + u.fiyat + '</span></button>').join('')
     : '<p class="alt">' + (LIS.mesgul ? 'Fiyatlar yükleniyor…' : (LIS.webSatin === false ? 'Satın alma şimdilik mobil uygulamadan yapılır. Mobil uygulamadan satın aldıysanız burada aynı Google hesabıyla giriş yapın; satın alımınız otomatik etkinleşir.' : 'Fiyatlar şu an alınamadı.')) + '</p>';
   kap.innerHTML = '<div class="pk" role="dialog" aria-label="T-Draw Premium"><button class="kapa" data-p="kapat" aria-label="Kapat">×</button>' +
@@ -8535,7 +8554,7 @@ function premiumCiz(ozellik){
     '<ul><li>Çizim (2B ve katı model, radyus/pah)</li><li>STL düzenleme ve boşluk doldurma</li><li>STL ↔ STEP karşılaştırma</li><li>Kesit ve ölçüm raporu</li><li>Reklamsız kullanım</li></ul>' +
     hesap + urun +
     (LIS.hata ? '<div class="hata">' + String(LIS.hata).replace(/[<>&]/g, '') + '</div>' : '') +
-    '<button class="lk" data-p="geri">Satın alımı geri yükle</button></div>';
+    '<button class="lk" data-p="geri">Satın alımı geri yükle</button> · <button class="lk" data-p="gizlilik">Gizlilik politikası</button></div>';
 }
 function premiumAc(ozellik){
   let kap = $('premKap');
@@ -8547,21 +8566,28 @@ function premiumAc(ozellik){
       if (p === 'kapat') kap.style.display = 'none';
       else if (p === 'giris') lisansIste('giris');
       else if (p === 'cikis') lisansIste('cikis');
+      else if (p === 'silsor'){ hesapSilOnay = true; LIS.hata = ''; premiumCiz(); }
+      else if (p === 'silvaz'){ hesapSilOnay = false; LIS.hata = ''; premiumCiz(); }
+      else if (p === 'sil'){ LIS.hata = ''; lisansIste('sil'); }
+      else if (p === 'gizlilik'){ if (APPMODE) lisansIste('gizlilik'); else window.open(GIZLILIK_URL, '_blank', 'noopener'); }
       else if (p === 'al'){ LIS.hata = ''; lisansIste('al', {id:b.dataset.id}); }
       else if (p === 'geri') lisansIste('geri');
     });
   }
-  LIS.hata = ''; premiumCiz(ozellik); kap.style.display = 'flex';
+  LIS.hata = ''; hesapSilOnay = false; premiumCiz(ozellik); kap.style.display = 'flex';
   lisansIste('yenile');
 }
 $('bPrem').onclick = () => { if (LIS.premium){ premiumAc(); } else premiumAc(); };
 /* uygulama (veya web) lisans durumunu bildirir */
 window.TDRAW.lisansAyarla = d => {
-  Object.assign(LIS, d || {});
+  const onceki = LIS.premium; d = Object.assign({}, d || {});
+  const silindi = d.silindi; delete d.silindi;
+  Object.assign(LIS, d);
+  if (silindi){ hesapSilOnay = false; vToast('Hesabınız silindi.'); }
   premiumChip();
   const kap = $('premKap');
   if (kap && kap.style.display === 'flex'){
-    if (LIS.premium){ kap.style.display = 'none'; vToast('Premium etkin. Teşekkürler!'); }
+    if (LIS.premium && !onceki){ kap.style.display = 'none'; vToast('Premium etkin. Teşekkürler!'); }   // yalnız yeni açıldığında kapat
     else premiumCiz();
   }
   if (typeof vRefreshRail === 'function') vRefreshRail();
@@ -8585,6 +8611,7 @@ window.WEBLIS = null;
       const {data} = await sb.auth.getSession(); const u = data && data.session && data.session.user;
       if (!u){ yay({email:'', premium:false}); return; }
       yay({email:u.email || ''});
+      try{ if (sessionStorage.getItem('tdraw.hesapsil')){ sessionStorage.removeItem('tdraw.hesapsil'); location.replace('hesap-sil.html'); return; } }catch(_){}
       if ((C.premiumEposta || []).some(x => String(x).toLowerCase() === String(u.email || '').toLowerCase())){ yay({premium:true}); return; }
       if (!C.rcWebKey){
         /* web ödeme sağlayıcısı yokken: telefondan alınan aboneliği RevenueCat'ten sorgula (aynı kullanıcı kimliği) */
@@ -8608,7 +8635,7 @@ window.WEBLIS = null;
   }
   (async () => {
     try{
-      const {createClient} = await import('https://esm.sh/@supabase/supabase-js@2');
+      const {createClient} = await import(window.TDRAW_SUPABASE || 'https://esm.sh/@supabase/supabase-js@2');
       sb = createClient(C.supabaseUrl, C.supabaseAnon, {auth:{flowType:'pkce', detectSessionInUrl:true, persistSession:true}});
       sb.auth.onAuthStateChange(() => bilgi());
       await bilgi();
@@ -8617,6 +8644,14 @@ window.WEBLIS = null;
   window.WEBLIS = {
     yenile(){ if (sb) bilgi(); },
     async giris(){ try{ yay({mesgul:true}); await sb.auth.signInWithOAuth({provider:'google', options:{redirectTo:location.origin + location.pathname}}); }catch(e){ hata(e); } },
+    async sil(){
+      try{
+        yay({mesgul:true, hata:''});
+        const {error} = await sb.rpc('hesabimi_sil'); if (error) throw error;
+        try{ await sb.auth.signOut({scope:'local'}); }catch(_){}
+        yay({mesgul:false, email:'', premium:false, urunler:[], silindi:true});
+      }catch(e){ hata(e); }
+    },
     async cikis(){ try{ await sb.auth.signOut(); yay({email:'', premium:false, urunler:[]}); }catch(e){ hata(e); } },
     async al(v){
       try{

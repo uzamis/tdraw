@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>T-Draw hesabını sil / Delete T-Draw account</title><link rel="icon" href="icon-192.png">
+<style>body{font:16px/1.6 system-ui,sans-serif;max-width:640px;margin:0 auto;padding:28px 18px 60px;color:#1f2937;background:#fff}h1{font-size:25px;line-height:1.25}h2{font-size:18px;margin-top:28px}a{color:#1E3A8A}button{font:600 16px system-ui;padding:12px 18px;border-radius:10px;border:1px solid #d1d5db;background:#fff;color:#1f2937;cursor:pointer;margin:4px 8px 4px 0}button.sil{background:#B91C1C;border-color:#B91C1C;color:#fff}button:disabled{opacity:.6}.kutu{border:1px solid #d1d5db;border-radius:12px;padding:16px;margin:18px 0}.hata{color:#B91C1C}[hidden]{display:none!important}</style></head><body>
+<h1>T-Draw hesabını sil</h1>
+<p>Geliştirici: TYU MEDIA. T-Draw'a girdiğiniz Google hesabıyla giriş yapıp hesabınızı buradan kalıcı olarak silebilirsiniz. <span lang="en">(English below)</span></p>
+<div class="kutu" aria-live="polite">
+ <div id="yuk">Yükleniyor… / Loading…</div>
+ <div id="yok" hidden><p>Önce giriş yapın. / Sign in first.</p><button id="gir">Google ile giriş yap / Sign in with Google</button></div>
+ <div id="var" hidden><p>Hesap / Account: <b id="ep"></b></p><button class="sil" id="sil">Hesabımı sil / Delete my account</button><button id="cik">Çıkış yap / Sign out</button></div>
+ <div id="onay" hidden><p><b>Emin misiniz? Bu işlem geri alınamaz. / Are you sure? This cannot be undone.</b></p><button class="sil" id="evet">Evet, kalıcı olarak sil / Yes, delete permanently</button><button id="vaz">Vazgeç / Cancel</button></div>
+ <div id="bitti" hidden><p><b>Hesabınız silindi. / Your account has been deleted.</b></p></div>
+ <p class="hata" id="hata" hidden></p>
+</div>
+<h2>Neler silinir</h2>
+<ul><li><b>Hemen silinen:</b> ad, e-posta, profil fotoğrafı adresi ve hesap kaydı.</li><li><b>Kalan:</b> RevenueCat'te adınızı ve e-postanızı içermeyen satın alma kaydı, Google Play'in kendi ödeme kayıtları. RevenueCat kaydının silinmesini e-postayla isteyebilirsiniz.</li><li><b>Cihazınızdaki</b> çizim ve dosyalar silinmez.</li></ul>
+<p><b>Aboneliğiniz kendiliğinden iptal olmaz.</b> Google Play → Ödemeler ve abonelikler bölümünden iptal edin.</p>
+<h2>Giriş yapamıyorsanız</h2>
+<p>Hesabınızın e-posta adresinden <a href="mailto:5vakitnamazim@gmail.com?subject=T-Draw%20hesap%20silme">5vakitnamazim@gmail.com</a> adresine "T-Draw hesap silme" konusuyla yazın. En geç 30 gün içinde sileriz.</p>
+<div lang="en"><h2>What is deleted</h2>
+<ul><li><b>Deleted immediately:</b> name, email, profile photo address and account record.</li><li><b>Kept:</b> a RevenueCat purchase record without your name or email, and Google Play's own payment records. You can ask us by email to delete the RevenueCat record.</li><li>Drawings and files <b>on your device</b> are not deleted.</li></ul>
+<p><b>Your subscription is not cancelled automatically.</b> Cancel it in Google Play → Payments &amp; subscriptions.</p>
+<p>Cannot sign in? Email <a href="mailto:5vakitnamazim@gmail.com?subject=T-Draw%20account%20deletion">5vakitnamazim@gmail.com</a> from your account address; we delete the account within 30 days.</p></div>
+<p><a href="https://uzamis.github.io/tdraw-gizlilik.html">Gizlilik politikası / Privacy policy</a></p>
+<script type="module">
+const $ = id => document.getElementById(id);
+const goster = (...a) => ['yuk','yok','var','onay','bitti'].forEach(i => $(i).hidden = !a.includes(i));
+const hata = e => { $('hata').hidden = !e; $('hata').textContent = e ? 'İşlem tamamlanamadı / Failed: ' + (e.message || e) : ''; };
+try{
+  const {createClient} = await import('./lib/supabase.js');
+  const sb = createClient('https://nnuzrduwgthkgmevrxbv.supabase.co', 'sb_publishable_aYo2FYDwiFdaeSyMf_LJUQ_8uN1XAE3', {auth:{flowType:'pkce', detectSessionInUrl:true, persistSession:true}});
+  const {data} = await sb.auth.getSession(); const u = data && data.session && data.session.user;
+  if (u) $('ep').textContent = u.email || ''; goster(u ? 'var' : 'yok');
+  $('gir').onclick = async () => {
+    hata(); try{ sessionStorage.setItem('tdraw.hesapsil', '1'); }catch(_){}
+    const {error} = await sb.auth.signInWithOAuth({provider:'google', options:{redirectTo:new URL('./', location.href).href}}); if (error) hata(error);   // giriş ana sayfaya döner, oradan buraya gelinir
+  };
+  $('cik').onclick = async () => { await sb.auth.signOut({scope:'local'}); goster('yok'); };
+  $('sil').onclick = () => goster('var', 'onay'); $('vaz').onclick = () => goster('var');
+  $('evet').onclick = async () => {
+    hata(); $('evet').disabled = true;
+    const {error} = await sb.rpc('hesabimi_sil'); $('evet').disabled = false;
+    if (error){ hata(error); return; }
+    try{ await sb.auth.signOut({scope:'local'}); }catch(_){}
+    goster('bitti');
+  };
+}catch(e){ goster('yok'); $('gir').hidden = true; hata(e); }
+</script></body></html>
