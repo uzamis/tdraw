@@ -1,5 +1,5 @@
 // T-Draw servis çalışanı: önce bilgisayardaki kopyayı açar, yenisini arka planda indirir (güncelleme bir sonraki açılışta görünür).
-const CACHE = 'tdraw-web-3', OCCT = 'tdraw-occt-1';   // OCCT: STEP okuyucu; site güncellenince yeniden inmez
+const CACHE = 'tdraw-web-4', OCCT = 'tdraw-occt-1';   // OCCT: STEP okuyucu; site güncellenince yeniden inmez
 const TEMEL = ['index.html', 'lib/supabase.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(TEMEL.map(u => new Request(u, {cache:'reload'}))))); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE && k !== OCCT).map(k => caches.delete(k)))).then(() => self.clients.claim())); });

@@ -8523,6 +8523,7 @@ window.TDRAW.geri = () => {
 
 /* ---------- Premium ekranı ve lisans köprüsü ---------- */
 const GIZLILIK_URL = 'https://uzamis.github.io/tdraw-gizlilik.html';
+let kodAcik = false, kodMetin = '';   // Kodum var: giriş kutusu
 let hesapSilOnay = false;   // Hesabımı sil: ikinci onay açık mı
 const lisansIste = (tur, veri) => {
   if (APPMODE) window.ReactNativeWebView.postMessage(JSON.stringify(Object.assign({type:'lisans', islem:tur}, veri || {})));
@@ -8541,6 +8542,7 @@ function premiumChip(){
 }
 function premiumCiz(ozellik){
   const kap = $('premKap'); if (!kap) return;
+  const eskiKod = $('premKod'), kodOdak = !!eskiKod && document.activeElement === eskiKod; if (eskiKod) kodMetin = eskiKod.value;
   const hesap = LIS.email
     ? '<p class="alt">Hesap: <b>' + LIS.email.replace(/[<>&]/g, '') + '</b> · <button class="lk" data-p="cikis">Çıkış yap</button> · <button class="lk" data-p="silsor">Hesabımı sil</button></p>' +
       (hesapSilOnay ? '<div class="hata" style="text-align:left"><b>Hesabınız kalıcı olarak silinsin mi?</b><br>Adınız, e-postanız ve hesap kaydınız sunucudan silinir, geri alınamaz. Cihazınızdaki çizim ve dosyalar kalır.<br><br><b>Aboneliğiniz kendiliğinden iptal olmaz:</b> Google Play → Ödemeler ve abonelikler bölümünden ayrıca iptal edin.<br><br><button class="lk" data-p="sil"' + (LIS.mesgul ? ' disabled' : '') + ' style="color:#B91C1C;font-weight:700">' + (LIS.mesgul ? 'Siliniyor…' : 'Evet, kalıcı olarak sil') + '</button> · <button class="lk" data-p="silvaz">Vazgeç</button></div>' : '')
@@ -8554,7 +8556,14 @@ function premiumCiz(ozellik){
     '<ul><li>Çizim (2B ve katı model, radyus/pah)</li><li>STL düzenleme ve boşluk doldurma</li><li>STL ↔ STEP karşılaştırma</li><li>Kesit ve ölçüm raporu</li><li>Reklamsız kullanım</li></ul>' +
     hesap + urun +
     (LIS.hata ? '<div class="hata">' + String(LIS.hata).replace(/[<>&]/g, '') + '</div>' : '') +
-    '<button class="lk" data-p="geri">Satın alımı geri yükle</button> · <button class="lk" data-p="gizlilik">Gizlilik politikası</button></div>';
+    '<button class="lk" data-p="geri">Satın alımı geri yükle</button> · <button class="lk" data-p="gizlilik">Gizlilik politikası</button>' +
+    (LIS.kod ? ' · <span class="alt">Erişim kodu etkin</span> <button class="lk" data-p="kodsil">Kodu kaldır</button>' : (LIS.premium ? '' : ' · <button class="lk" data-p="kodac">Kodum var</button>')) +
+    (kodAcik && !LIS.kod && !LIS.premium ? '<div style="display:flex;gap:8px;margin-top:4px"><input id="premKod" aria-label="Erişim kodu" placeholder="Erişim kodu" maxlength="40" autocomplete="off" autocapitalize="characters" spellcheck="false" style="flex:1;min-width:0;padding:11px 12px;border:1.5px solid #D1D5DB;border-radius:10px;font-size:16px;color:#111827;background:#fff"><button class="gb" data-p="kod" style="width:auto;margin:0;padding:11px 16px"' + (LIS.mesgul ? ' disabled' : '') + '>Uygula</button></div>' : '') + '</div>';
+  const yeniKod = $('premKod'); if (yeniKod){ yeniKod.value = kodMetin; if (kodOdak) yeniKod.focus(); yeniKod.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') kodUygula(); }; }
+}
+function kodUygula(){
+  const k = $('premKod'); const v = (k ? k.value : '').trim(); if (!v) return;
+  LIS.hata = ''; lisansIste('kod', {kod:v});
 }
 function premiumAc(ozellik){
   let kap = $('premKap');
@@ -8569,12 +8578,15 @@ function premiumAc(ozellik){
       else if (p === 'silsor'){ hesapSilOnay = true; LIS.hata = ''; premiumCiz(); }
       else if (p === 'silvaz'){ hesapSilOnay = false; LIS.hata = ''; premiumCiz(); }
       else if (p === 'sil'){ LIS.hata = ''; lisansIste('sil'); }
+      else if (p === 'kodac'){ kodAcik = !kodAcik; LIS.hata = ''; premiumCiz(); const k = $('premKod'); if (k) k.focus(); }
+      else if (p === 'kod') kodUygula();
+      else if (p === 'kodsil') lisansIste('kodsil');
       else if (p === 'gizlilik'){ if (APPMODE) lisansIste('gizlilik'); else window.open(GIZLILIK_URL, '_blank', 'noopener'); }
       else if (p === 'al'){ LIS.hata = ''; lisansIste('al', {id:b.dataset.id}); }
       else if (p === 'geri') lisansIste('geri');
     });
   }
-  LIS.hata = ''; hesapSilOnay = false; premiumCiz(ozellik); kap.style.display = 'flex';
+  LIS.hata = ''; hesapSilOnay = false; kodAcik = false; kodMetin = ''; premiumCiz(ozellik); kap.style.display = 'flex';
   lisansIste('yenile');
 }
 $('bPrem').onclick = () => { if (LIS.premium){ premiumAc(); } else premiumAc(); };
@@ -8603,8 +8615,10 @@ window.WEBLIS = null;
   const C = window.TDRAW_CFG;
   if (APPMODE || !C || !C.supabaseUrl || !C.supabaseAnon) return;
   LIS.aktif = true; LIS.webSatin = !!C.rcWebKey;
-  const yay = d => window.TDRAW.lisansAyarla(d);
+  const yay = d => window.TDRAW.lisansAyarla('premium' in d ? Object.assign({}, d, {premium:!!d.premium || kodVar, kod:kodVar}) : d);
   let sb = null, rc = null; const paket = {};
+  const KOD = 'tdraw.kod'; let kodVar = false;   // erişim kodu (sunucuda denetlenir)
+  const depo = {al(){ try{ return localStorage.getItem(KOD) || ''; }catch(_){ return ''; } }, yaz(v){ try{ if (v) localStorage.setItem(KOD, v); else localStorage.removeItem(KOD); }catch(_){} }};
   const hata = e => yay({mesgul:false, hata:'İşlem tamamlanamadı: ' + ((e && e.message) || e)});
   async function bilgi(){
     try{
@@ -8637,6 +8651,8 @@ window.WEBLIS = null;
     try{
       const {createClient} = await import(window.TDRAW_SUPABASE || 'https://esm.sh/@supabase/supabase-js@2');
       sb = createClient(C.supabaseUrl, C.supabaseAnon, {auth:{flowType:'pkce', detectSessionInUrl:true, persistSession:true}});
+      const k = depo.al();
+      if (k){ kodVar = true; yay({premium:true}); sb.rpc('erisim_kodu', {kod:k}).then(({data, error}) => { if (!error && data === false){ kodVar = false; depo.yaz(''); yay({premium:false}); bilgi(); } }); }
       sb.auth.onAuthStateChange(() => bilgi());
       await bilgi();
     }catch(e){ hata(e); }
@@ -8644,6 +8660,15 @@ window.WEBLIS = null;
   window.WEBLIS = {
     yenile(){ if (sb) bilgi(); },
     async giris(){ try{ yay({mesgul:true}); await sb.auth.signInWithOAuth({provider:'google', options:{redirectTo:location.origin + location.pathname}}); }catch(e){ hata(e); } },
+    async kod(v){
+      try{
+        yay({mesgul:true, hata:''});
+        const {data, error} = await sb.rpc('erisim_kodu', {kod:String(v.kod || '')}); if (error) throw error;
+        if (data !== true){ yay({mesgul:false, hata:'Kod geçersiz ya da süresi dolmuş.'}); return; }
+        kodVar = true; depo.yaz(String(v.kod).trim()); yay({mesgul:false, premium:true});
+      }catch(e){ hata(e); }
+    },
+    kodsil(){ kodVar = false; depo.yaz(''); yay({premium:false}); if (sb) bilgi(); },
     async sil(){
       try{
         yay({mesgul:true, hata:''});
